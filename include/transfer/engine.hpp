@@ -15,6 +15,7 @@ struct FareRequest {
     // 乘車日期 "YYYY-MM-DD"，用於規則生效期間判斷。
     // 空字串表示不檢查生效期間（呼叫端應盡量傳入實際日期；CLI 傳入當日）。
     std::string travelDate;
+    bool citizenCard = false; // 是否持該地區市民卡（requiresCitizenCard 規則的資格條件）
     std::vector<Leg> legs;
 };
 
@@ -22,6 +23,7 @@ enum class LegStatus {
     FirstLeg,         // 首趟，無前趟可轉乘
     TransferDiscount, // 已套用轉乘規則
     OutsideWindow,    // 有已驗證規則，但超過轉乘時間窗
+    Ineligible,       // 有已驗證規則，但資格不符（如未持市民卡）
     NoVerifiedRule,   // 無已驗證規則（unverified，不代表該地區沒有優惠）
     PassCovered,      // 定期票涵蓋，應付 0
 };

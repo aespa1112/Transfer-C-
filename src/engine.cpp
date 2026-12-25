@@ -99,6 +99,7 @@ FareResult FareEngine::calculate(const FareRequest& request, const PassPolicy* p
             const TransferRule* best = nullptr;
             int bestDiscount = 0;
             bool anyRuleOutsideWindow = false;
+            bool anyRuleIneligible = false;
 
             for (const TransferRule& rule : rules_) {
                 if (!regionMatches(rule.region, prev.region) ||
@@ -119,6 +120,10 @@ FareResult FareEngine::calculate(const FareRequest& request, const PassPolicy* p
                     anyRuleOutsideWindow = true;
                     continue;
                 }
+                if (rule.requiresCitizenCard && !request.citizenCard) {
+                    anyRuleIneligible = true; // 有規則但資格不符（如未持市民卡）
+                    continue;
+                }
                 if (best == nullptr || it->second > bestDiscount ||
                     (it->second == bestDiscount && rule.id < best->id)) {
                     best = &rule;
@@ -132,6 +137,11 @@ FareResult FareEngine::calculate(const FareRequest& request, const PassPolicy* p
                 legResult.discount = std::min(bestDiscount, leg.baseFare); // 封頂，不為負
                 legResult.payable = leg.baseFare - legResult.discount;
                 legResult.note = best->note;
+            } else if (anyRuleIneligible) {
+                legResult.status = LegStatus::Ineligible;
+                legResult.discount = 0;
+                legResult.payable = leg.baseFare;
+                legResult.note = "有轉乘優惠規則，但資格不符（如未持市民卡），無折扣";
             } else if (anyRuleOutsideWindow) {
                 legResult.status = LegStatus::OutsideWindow;
                 legResult.discount = 0;

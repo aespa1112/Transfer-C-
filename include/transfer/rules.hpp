@@ -24,6 +24,7 @@ struct TransferRule {
     std::string effectiveTo;   // "YYYY-MM-DD"，可空（無結束限制）
     std::string sourceUrl;     // 官方來源
     std::string note;
+    bool requiresCitizenCard = false; // true 時僅限持該地區市民卡者（如桃園市民卡）
 };
 
 // 已驗證種子規則（附來源與生效期間）。未驗證的縣市／組合不在此列，

@@ -26,10 +26,11 @@ void check(bool condition, const char* expr, int line) {
 
 FareResult calc(CardType card, std::vector<Leg> legs,
                 const std::string& date = "2026-06-01",
-                const PassPolicy* pass = nullptr) {
+                const PassPolicy* pass = nullptr, bool citizenCard = false) {
     FareRequest request;
     request.card = card;
     request.travelDate = date;
+    request.citizenCard = citizenCard;
     request.legs = std::move(legs);
     return FareEngine{}.calculate(request, pass);
 }
@@ -168,6 +169,85 @@ void testKaohsiung() {
                               {leg(Region::Kaohsiung, Mode::YouBike, 10),
                                leg(Region::Kaohsiung, Mode::LRT, 20, 10)});
     CHECK(bikeLrt.legs[1].discount == 5);
+
+    // 市區公車 <-> YouBike 雙向折 5
+    const auto busBike = calc(CardType::Adult,
+                              {leg(Region::Kaohsiung, Mode::Bus, 15),
+                               leg(Region::Kaohsiung, Mode::YouBike, 10, 10)});
+    CHECK(busBike.legs[1].discount == 5);
+    CHECK(busBike.legs[1].payable == 5);
+    const auto bikeBus = calc(CardType::Student,
+                              {leg(Region::Kaohsiung, Mode::YouBike, 10),
+                               leg(Region::Kaohsiung, Mode::Bus, 15, 10)});
+    CHECK(bikeBus.legs[1].discount == 5);
+    CHECK(bikeBus.legs[1].payable == 10);
+}
+
+void testTaoyuanCitizenCard() {
+    // 市民卡：公車 -> 機捷 普通 9／學生 7／敬老 5／兒童 5／優待 5
+    const auto adult = calc(CardType::Adult,
+                            {leg(Region::Taoyuan, Mode::Bus, 18),
+                             leg(Region::Taoyuan, Mode::MRT, 50, 10)},
+                            "2026-06-01", nullptr, true);
+    CHECK(adult.legs[1].discount == 9);
+    CHECK(adult.legs[1].payable == 41);
+    CHECK(adult.legs[1].status == LegStatus::TransferDiscount);
+
+    const auto student = calc(CardType::Student,
+                              {leg(Region::Taoyuan, Mode::Bus, 18),
+                               leg(Region::Taoyuan, Mode::MRT, 50, 10)},
+                              "2026-06-01", nullptr, true);
+    CHECK(student.legs[1].discount == 7);
+
+    const auto senior = calc(CardType::Senior,
+                             {leg(Region::Taoyuan, Mode::Bus, 18),
+                              leg(Region::Taoyuan, Mode::MRT, 50, 10)},
+                             "2026-06-01", nullptr, true);
+    CHECK(senior.legs[1].discount == 5);
+
+    const auto child = calc(CardType::Child,
+                            {leg(Region::Taoyuan, Mode::Bus, 18),
+                             leg(Region::Taoyuan, Mode::MRT, 50, 10)},
+                            "2026-06-01", nullptr, true);
+    CHECK(child.legs[1].discount == 5);
+
+    const auto concession = calc(CardType::Concession,
+                                 {leg(Region::Taoyuan, Mode::Bus, 18),
+                                  leg(Region::Taoyuan, Mode::MRT, 50, 10)},
+                                 "2026-06-01", nullptr, true);
+    CHECK(concession.legs[1].discount == 5);
+
+    // 非市民卡：不折，標記資格不符（非 unverified）
+    const auto nonCitizen = calc(CardType::Adult,
+                                 {leg(Region::Taoyuan, Mode::Bus, 18),
+                                  leg(Region::Taoyuan, Mode::MRT, 50, 10)});
+    CHECK(nonCitizen.legs[1].discount == 0);
+    CHECK(nonCitizen.legs[1].payable == 50);
+    CHECK(nonCitizen.legs[1].status == LegStatus::Ineligible);
+    CHECK(!nonCitizen.legs[1].unverified);
+
+    // 機捷 -> 公車反向不折（官方說明轉乘不啟動），即使持市民卡
+    const auto reverse = calc(CardType::Adult,
+                              {leg(Region::Taoyuan, Mode::MRT, 50),
+                               leg(Region::Taoyuan, Mode::Bus, 18, 10)},
+                              "2026-06-01", nullptr, true);
+    CHECK(reverse.legs[1].discount == 0);
+    CHECK(reverse.legs[1].unverified);
+
+    // 超過 60 分鐘不折（市民卡）
+    const auto late = calc(CardType::Adult,
+                           {leg(Region::Taoyuan, Mode::Bus, 18),
+                            leg(Region::Taoyuan, Mode::MRT, 50, 61)},
+                           "2026-06-01", nullptr, true);
+    CHECK(late.legs[1].discount == 0);
+    CHECK(late.legs[1].status == LegStatus::OutsideWindow);
+
+    // 60 分鐘邊界內折
+    const auto at60 = calc(CardType::Adult,
+                           {leg(Region::Taoyuan, Mode::Bus, 18),
+                            leg(Region::Taoyuan, Mode::MRT, 50, 60)},
+                           "2026-06-01", nullptr, true);
+    CHECK(at60.legs[1].discount == 9);
 }
 
 void testCapAndUnverified() {
@@ -287,6 +367,7 @@ int main() {
     testMrtLrtAndYouBike();
     testTainan();
     testKaohsiung();
+    testTaoyuanCitizenCard();
     testCapAndUnverified();
     testRegionalPass();
     testInvalidInput();
