@@ -43,7 +43,8 @@ Windows（MSVC）：`cmake -S . -B build` 後以 Visual Studio 或
     `defaultRules()`。折扣金額只放在規則資料，計算邏輯不寫死數字。
   - `engine.hpp` / `engine.cpp`：`FareEngine` 逐趟找符合地區／運具方向／
     時間窗／生效期間／票種的規則，多條符合取折扣最大者；折扣封頂於該趟
-    票價（應付不為負）；無已驗證規則時折扣 0 並標記 `unverified`
+    票價（應付不為負）；規則可帶資格條件（`requiresCitizenCard`，如桃園市民卡），資格不符標記
+    `Ineligible`；無已驗證規則時折扣 0 並標記 `unverified`
     （不代表該地區沒有優惠）；有規則但超過時間窗標記 `OutsideWindow`。
     負票價、負間隔、日期格式錯誤丟 `std::invalid_argument`。
   - `pass.hpp` / `pass.cpp`：TPASS 擴充介面（見下）。
@@ -64,21 +65,46 @@ Windows（MSVC）：`cmake -S . -B build` 後以 Visual Studio 或
 | `tainan-bus-bus` | 臺南 | 公車 → 公車 | 120 分 | 9（不分票種） | 至 2026-12-31（年度公告） | [臺南市公車](https://2384.tainan.gov.tw/newtnbusweb/priceInfo.html?Lang=zh) |
 | `kaohsiung-youbike-mrt` | 高雄 | 公共自行車 → 捷運（單向，依高捷普卡頁面僅述此方向） | 60 分 | 5（不分票種） | — | [高雄捷運](https://www.krtc.com.tw/Ticket/ticket_more?id=215a6712bfd64bd5af798c0630152ac5) |
 | `kaohsiung-lrt-youbike` | 高雄 | 輕軌 ↔ 公共自行車（雙向） | 60 分 | 5（不分票種） | — | [高雄捷運輕軌](https://www.krtc.com.tw/Ticket/KLRT_ticket_more?id=17d6c6052e1c44829fee85176138f725) |
+| `taoyuan-bus-mrt-citizen` | 桃園 | 市區公車 → 機場捷運（單向，機捷 → 公車不折） | 60 分 | 普通 9／學生 7／兒童 5／敬老 5／優待（愛心）5，**僅限桃園市民卡** | — | [桃園捷運](https://www.tymetro.com.tw/tymetro-new/tw/_images/document/ticketson03/tab05/03.pdf)、[桃園市政府](https://typass.tycg.gov.tw/frequently-question/index?forWhat=transit) |
+| `kaohsiung-bus-youbike` | 高雄 | 市區公車 ↔ 公共自行車（雙向） | 60 分 | 5（不分票種） | 2025-06-01 起 | [高雄市公車電子票證使用說明](https://kbus.com.tw/upload/ckeditor/files/%E9%9B%BB%E5%AD%90%E7%A5%A8%E8%AD%89%E6%9A%A8%E8%A1%8C%E5%8B%95%E6%94%AF%E4%BB%98%E4%BD%BF%E7%94%A8%E8%AA%AA%E6%98%8E0601%E8%B5%B7.pdf) |
+
+桃園規則限市民卡：`FareRequest.citizenCard` 為資格條件，CLI 在地區選桃園時
+會詢問是否持市民卡。未持市民卡時不套用，明細標記 `Ineligible`（資格不符），
+與「無已驗證規則」區分。反向機捷 → 公車官方說明轉乘不啟動（公車端套基本
+里程半價，屬票價政策），因此只做單向。
 
 註：雙北捷運 ↔ 公車的兒童／敬老金額未在已驗證來源中列明，該票種不套用
 此規則並標記 `unverified`，不自行推測。
+
+### 查證紀錄（確認無常態固定折扣，不建規則）
+
+以下組合已查證官方來源，結論是無常態轉乘折扣、或非固定金額，
+因此不建規則（不用假設金額硬湊）：
+
+- 高雄捷運 ↔ 公車：現行轉乘優惠僅限公共自行車相關
+  （[一卡通優惠頁](https://www.i-pass.com.tw/Preferential/Detail/GMZTMNQWERQDL64mh9Ji)
+  與高雄公車電子票證使用說明皆無捷運 ↔ 公車折扣）。
+- 臺中捷運 ↔ 公車：無常態電子票證轉乘折扣；優惠是市民雙十公車
+  （票價政策、非轉乘）與 TPASS 定期票。
+- 宜花東台鐵 → 客運／公車：基本里程或一段票免費，金額依地區票價而定、
+  非固定折扣，且多為連假期間措施
+  （[公路局](https://www.thb.gov.tw/News_Content_Table.aspx?n=7839&sms=13275&s=312721)：
+  國道客運／台鐵／高鐵 10 小時內轉乘在地客運享一段票或基本里程免費，
+  連假期間）。現行固定折扣模型無法誠實表達，待擴充「基本里程免費型」規則。
+- 雙北幹線／快速／跳蛙公車 ↔ 一般公車折 8／6／4：需路線層級指定
+  （幹線路線清單），現行運具層級模型無法區分，待 `Leg` 增加路線屬性後
+  再擴充；不建公車 → 公車全域規則。
 
 ### 待驗證清單（金額未驗證，不編造規則）
 
 以下組合目前無已驗證規則，計算時折扣 0 並標記 `unverified`，
 待取得官方來源後再加入 `defaultRules()`：
 
-- 桃園：機場捷運 ↔ 公車等轉乘優惠
-- 臺中：捷運／公車轉乘優惠
-- 高雄：捷運 ↔ 公車轉乘優惠（本版僅驗證公共自行車相關兩條）
-- 其他縣市（基隆、新竹、苗栗、彰化、南投、雲林、嘉義、屏東、宜蘭、
-  花蓮、臺東、澎湖、金門、連江）的轉乘優惠
-- 台鐵／高鐵／公路客運／渡輪／纜車與其他運具的轉乘優惠（臺南台鐵 → 公車除外）
+- 基隆、新竹（市／縣）、苗栗、彰化、南投、雲林、嘉義（市／縣）、屏東、
+  宜蘭、花蓮、臺東、澎湖、金門、連江的轉乘優惠（未查到常態轉乘折扣
+  官方來源；嘉義市區公車電子票證免費至 2026-12-31 是票價政策、非轉乘）
+- 台鐵／高鐵／公路客運／渡輪／纜車與其他運具的轉乘優惠
+  （臺南台鐵 → 公車、桃園公車 → 機捷除外；宜花東見上方查證紀錄）
 
 ## TPASS 擴充介面
 

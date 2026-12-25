@@ -95,6 +95,9 @@ void printResult(const FareResult& result) {
         case LegStatus::OutsideWindow:
             std::cout << "（超過轉乘時間窗）";
             break;
+        case LegStatus::Ineligible:
+            std::cout << "（有轉乘規則，但資格不符，如未持市民卡）";
+            break;
         case LegStatus::FirstLeg:
             std::cout << "（首趟）";
             break;
@@ -145,6 +148,16 @@ int runInteractive() {
         return 0;
     }
 
+    bool citizenCard = false;
+    if (region == Region::Taoyuan) {
+        const auto citizen = readInt("是否持桃園市民卡？（1=是，0=否）：", 0, 1);
+        if (!citizen) {
+            std::cout << "\n輸入結束，程式結束。\n";
+            return 0;
+        }
+        citizenCard = *citizen == 1;
+    }
+
     const auto tripCount = readInt("請輸入搭乘趟數（0-100）：", 0, 100);
     if (!tripCount) {
         std::cout << "\n輸入結束，程式結束。\n";
@@ -158,6 +171,7 @@ int runInteractive() {
     FareRequest request;
     request.card = kCards[static_cast<std::size_t>(*cardIndex - 1)];
     request.travelDate = today();
+    request.citizenCard = citizenCard;
 
     for (int i = 0; i < *tripCount; ++i) {
         std::cout << "第 " << (i + 1) << " 趟，請選擇運具：\n";
